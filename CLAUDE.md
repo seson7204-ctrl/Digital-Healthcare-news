@@ -6,7 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 해외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
 
-현재는 `create-next-app` 기본 스캐폴드 상태이고 앱 코드는 없다. 아래 구현 순서대로 단계별로 추가한다.
+구현 완료: 1단계(Clerk 로그인), 2단계 중 DB 연결·스키마·마이그레이션. 아직 없음: 시드, RSS 수집, Claude 연동, 카테고리 관리, Notion 연동. 아래 구현 순서대로 단계별로 추가한다.
+
+## 인증 구조
+
+- 로그인은 별도 `/sign-in` 페이지 없이 `/`의 Clerk 모달로만 처리한다 (`src/components/sign-in-gate.tsx`가 미로그인 시 모달을 연다).
+- `src/proxy.ts`(Next 16에서 middleware를 대체)가 접근을 제어한다. 미로그인 상태에서는 `/`만 열리고, 다른 페이지는 `/`로 리다이렉트하며 `/api`·`/trpc`는 401을 반환한다. **새 라우트는 기본적으로 로그인 필요**이므로 공개 경로를 따로 추가할 일이 없다.
+- Clerk v7에서는 `<SignedIn>`/`<SignedOut>`이 제거되었다. `<Show when="signed-in" | "signed-out">`을 쓴다. 세션을 읽는 컴포넌트는 Cache Components 때문에 `<Suspense>` 안에 둔다.
+- 본인 외 가입 차단은 코드가 아니라 Clerk 대시보드(Restrictions) 설정이다.
 
 ## 기술 스택
 
@@ -19,7 +26,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Notion 저장 | Claude API MCP 커넥터 → Notion 호스티드 MCP 서버 (OAuth) |
 | 실행 | localhost 우선. 배포는 미정 |
 
-Clerk, Drizzle, Neon, Anthropic SDK, RSS 파서는 아직 설치되어 있지 않다. 해당 단계에서 설치한다.
+설치됨: `@clerk/nextjs`, `drizzle-orm`, `@neondatabase/serverless`, `dotenv`, `drizzle-kit`(dev). Anthropic SDK와 RSS 파서는 아직 설치되어 있지 않다. 해당 단계에서 설치한다.
 
 ## 명령어
 
@@ -29,9 +36,14 @@ npm run build    # 프로덕션 빌드
 npm run lint     # ESLint (eslint 10, flat config: eslint.config.mjs)
 npx tsc --noEmit # 타입 검사
 npx next typegen # .next/types 재생성
+npm run db:generate # schema.ts 변경 → drizzle/ 에 SQL 마이그레이션 생성
+npm run db:migrate  # 마이그레이션을 Neon(DATABASE_URL)에 적용
+npm run db:studio   # Drizzle Studio
 ```
 
-테스트 러너는 아직 설정되어 있지 않다. Drizzle 도입 후 마이그레이션·시드 명령을 이 섹션에 추가한다.
+테스트 러너는 아직 설정되어 있지 않다. 시드 명령은 시드 스크립트를 만들 때 추가한다.
+
+`.env.local` 필수 키: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL`. 환경변수 이름은 대소문자를 정확히 맞춘다 (Windows는 구분하지 않지만 배포 환경은 구분한다).
 
 ## Next.js 관련 주의
 
@@ -43,11 +55,13 @@ npx next typegen # .next/types 재생성
 
 ## 데이터 모델 (Drizzle, 단일 사용자)
 
-- `categories(id, name, description, createdAt)` — '기타'는 시스템 기본값. `description`은 Claude의 분류 기준으로 쓰인다.
-- `sources(id, name, feedUrl, active)` — RSS 소스를 DB로 관리해 추가·비활성화 가능.
-- `articles(id, sourceId, url[유니크], titleOrig, titleKo, summaryKo, categoryId, publishedAt, fetchedAt)` — `url` 유니크가 중복 방지의 기준이다. `titleOrig`는 저장하되 화면에는 표시하지 않는다.
-- `notion_connection(accessToken[암호화], databaseId)`
-- `notion_saves(id, articleId, notionPageId, savedAt)` — 'Notion 저장' 중복 저장 방지와 '저장됨' 표시에 사용.
+스키마는 `src/db/schema.ts`, 연결은 `src/db/index.ts`(`db`, Neon HTTP 드라이버)에 있다. PK는 정수 identity, 시각은 timestamptz. TS는 camelCase, DB 컬럼은 snake_case이며 `casing: "snake_case"`가 `src/db/index.ts`와 `drizzle.config.ts` **두 곳에서 같아야 한다**. 스키마를 바꾸면 `db:generate` → `db:migrate` 순서로 진행한다.
+
+- `categories(id, name[유니크], description, isSystem, createdAt)` — `description`은 Claude의 분류 기준. `isSystem`은 PRD에 없는 추가 컬럼으로, '기타'를 이름이 아닌 플래그로 식별한다 (삭제 불가, 삭제된 카테고리의 기사가 이동하는 대상).
+- `sources(id, name[유니크], feedUrl[유니크], active)` — RSS 소스를 DB로 관리해 추가·비활성화 가능.
+- `articles(id, sourceId, url[유니크], titleOrig, titleKo, summaryKo, categoryId, publishedAt[nullable], author[nullable], fetchedAt)` — `url` 유니크가 중복 방지의 기준이다. `titleOrig`는 저장하되 화면에는 표시하지 않는다. `sourceId`·`categoryId` FK는 `restrict`이므로 **카테고리를 지우기 전에 앱 로직(트랜잭션)에서 기사를 '기타'로 옮겨야 한다**.
+- `notion_connection(id[항상 1, check 제약], accessToken[암호화된 값만], databaseId[nullable], updatedAt)` — 단일 행.
+- `notion_saves(id, articleId[유니크, cascade], notionPageId, savedAt)` — 중복 저장 방지와 '저장됨' 표시에 사용.
 
 시드: 소스 2개(아래)와 초기 카테고리 `투자·펀딩 / AI·디지털 도구 / 정책·규제 / 시장 분석 / 기타`.
 
