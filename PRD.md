@@ -84,7 +84,7 @@ RSS 점검 결과(2026-12-09 기준).
 ## 7. 데이터 모델 (Drizzle, 단일 사용자)
 - `categories(id, name, description, createdAt)` — '기타'는 시스템 기본값
 - `sources(id, name, feedUrl, active)`
-- `articles(id, sourceId, url[유니크], titleOrig, titleKo, summaryKo, categoryId, publishedAt, fetchedAt)`
+- `articles(id, sourceId, url[유니크], titleOrig, titleKo, summaryKo, categoryId, publishedAt, author[선택], fetchedAt)` — `author`는 원문 기사의 작성자이며 RSS에 없으면 비운다
 - `notion_connection(accessToken[암호화], databaseId)`
 - `notion_saves(id, articleId, notionPageId, savedAt)`
 
