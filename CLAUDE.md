@@ -6,7 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 해외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
 
-구현 완료: 1단계(Clerk 로그인), 2단계 중 DB 연결·스키마·마이그레이션. 아직 없음: 시드, RSS 수집, Claude 연동, 카테고리 관리, Notion 연동. 아래 구현 순서대로 단계별로 추가한다.
+구현 완료: 1단계(Clerk 로그인), 2단계(DB 연결·스키마·마이그레이션·시드), 3단계 중 RSS 수집·'뉴스 가져오기' 버튼·카드 목록·페이지 나누기. 아직 없음: Claude 연동(번역·요약·분류), 카테고리 관리, Notion 연동. 아래 구현 순서대로 단계별로 추가한다.
+
+현재 수집된 기사는 번역·분류 전 상태다. `titleKo`·`categoryId`는 null이고(null = 미처리), `summaryKo`에는 RSS 원문 요약이 임시로 들어 있다. 화면은 `titleKo`가 없으면 원문 제목을 보여준다. Claude 연동 단계에서 `titleKo IS NULL`인 기사를 처리하고 `summaryKo`를 한국어 요약으로 덮어쓴다.
 
 ## UI 가이드
 
@@ -30,7 +32,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Notion 저장 | Claude API MCP 커넥터 → Notion 호스티드 MCP 서버 (OAuth) |
 | 실행 | localhost 우선. 배포는 미정 |
 
-설치됨: `@clerk/nextjs`, `drizzle-orm`, `@neondatabase/serverless`, `dotenv`, `drizzle-kit`(dev). Anthropic SDK와 RSS 파서는 아직 설치되어 있지 않다. 해당 단계에서 설치한다.
+설치됨: `@clerk/nextjs`, `drizzle-orm`, `@neondatabase/serverless`, `dotenv`, `rss-parser`, `drizzle-kit`(dev), `tsx`(dev, 시드 스크립트 실행용). Anthropic SDK는 아직 설치되어 있지 않다. Claude 연동 단계에서 설치한다.
 
 ## 명령어
 
@@ -43,9 +45,10 @@ npx next typegen # .next/types 재생성
 npm run db:generate # schema.ts 변경 → drizzle/ 에 SQL 마이그레이션 생성
 npm run db:migrate  # 마이그레이션을 Neon(DATABASE_URL)에 적용
 npm run db:studio   # Drizzle Studio
+npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 여러 번 실행해도 안전)
 ```
 
-테스트 러너는 아직 설정되어 있지 않다. 시드 명령은 시드 스크립트를 만들 때 추가한다.
+테스트 러너는 아직 설정되어 있지 않다.
 
 `.env.local` 필수 키: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL`. 환경변수 이름은 대소문자를 정확히 맞춘다 (Windows는 구분하지 않지만 배포 환경은 구분한다).
 
@@ -63,16 +66,16 @@ npm run db:studio   # Drizzle Studio
 
 - `categories(id, name[유니크], description, isSystem, createdAt)` — `description`은 Claude의 분류 기준. `isSystem`은 PRD에 없는 추가 컬럼으로, '기타'를 이름이 아닌 플래그로 식별한다 (삭제 불가, 삭제된 카테고리의 기사가 이동하는 대상).
 - `sources(id, name[유니크], feedUrl[유니크], active)` — RSS 소스를 DB로 관리해 추가·비활성화 가능.
-- `articles(id, sourceId, url[유니크], titleOrig, titleKo, summaryKo, categoryId, publishedAt[nullable], author[nullable], fetchedAt)` — `url` 유니크가 중복 방지의 기준이다. `titleOrig`는 저장하되 화면에는 표시하지 않는다. `sourceId`·`categoryId` FK는 `restrict`이므로 **카테고리를 지우기 전에 앱 로직(트랜잭션)에서 기사를 '기타'로 옮겨야 한다**.
+- `articles(id, sourceId, url[유니크], titleOrig, titleKo[nullable], summaryKo[nullable], categoryId[nullable], publishedAt[nullable], author[nullable], fetchedAt)` — `url` 유니크가 중복 방지의 기준이다(저장 전에 추적 파라미터·해시·끝 슬래시를 제거해 정규화한다). `titleKo`·`summaryKo`·`categoryId`는 Claude 처리 전까지 비어 있을 수 있다. `titleOrig`는 저장하되 `titleKo`가 없을 때만 화면에 대신 쓴다. `sourceId`·`categoryId` FK는 `restrict`이므로 **카테고리를 지우기 전에 앱 로직(트랜잭션)에서 기사를 '기타'로 옮겨야 한다**.
 - `notion_connection(id[항상 1, check 제약], accessToken[암호화된 값만], databaseId[nullable], updatedAt)` — 단일 행.
 - `notion_saves(id, articleId[유니크, cascade], notionPageId, savedAt)` — 중복 저장 방지와 '저장됨' 표시에 사용.
 
-시드: 소스 2개(아래)와 초기 카테고리 `투자·펀딩 / AI·디지털 도구 / 정책·규제 / 시장 분석 / 기타`.
+시드(`npm run db:seed`): 소스 2개(아래)와 초기 카테고리 `투자·펀딩 / AI·디지털 도구 / 정책·규제 / 시장 분석 / 기타`.
 
 ## 화면
 
 - 로그인 (Clerk)
-- 메인: 상단에 '뉴스 가져오기' 버튼과 카테고리 칩(전체 포함), 아래에 카드 목록 (최신 발행일 순)
+- 메인: 상단에 '뉴스 가져오기' 버튼과 카테고리 칩(전체 포함), 아래에 카드 목록 (최신 발행일 순). 한 페이지에 카드 9개씩 보여주고, 목록 아래 페이지 이동(처음·이전·번호·다음·끝)을 둔다. 번호는 첫·마지막 페이지와 현재 앞뒤 2페이지만 보이고 이어지지 않는 자리는 `…`로 줄인다. 페이지는 `?page=N`(카테고리와 함께면 `?category=ID&page=N`)이다.
 - 설정 > 카테고리 관리 (추가·수정·삭제·'재분류' 버튼)
 - 설정 > Notion 연결 (OAuth, 저장 대상 DB 1개 지정)
 
@@ -84,8 +87,8 @@ npm run db:studio   # Drizzle Studio
 - 미로그인 상태로는 어떤 페이지·API도 접근할 수 없다. 본인 계정 외 가입은 허용하지 않는다.
 
 **뉴스 가져오기**
-- 버튼 클릭으로만 실행한다 (스케줄러 없음). 활성 소스별 RSS 최신 10건을 가져온다.
-- 원문 URL 기준 이미 저장된 기사는 건너뛴다. 새 기사에만 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받아 저장한다.
+- 버튼 클릭으로만 실행한다 (스케줄러 없음). 활성 소스별로 **지난 24시간 이내** RSS 항목을 최신순 최대 10건 가져온다 (발행일이 없는 항목은 포함). 구현은 `src/lib/rss/`(`fetch-feed.ts`, `ingest.ts`)와 Server Action `src/app/actions/fetch-news.ts`다.
+- 원문 URL 기준 이미 저장된 기사는 건너뛴다 (`ON CONFLICT (url) DO NOTHING`). 현재는 번역·분류 없이 원문 제목과 RSS 요약만 저장한다. Claude 연동 후에는 새 기사에만 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받아 저장한다.
 - 한 소스가 실패해도 나머지는 계속 처리한다. 로딩 상태와 결과(새 기사 N건, 실패한 소스)를 화면에 표시한다.
 - 최대 약 20건(소스 2곳 × 10건) 규모. 배포 시 서버리스 시간 제한을 고려한다.
 
@@ -116,8 +119,8 @@ npm run db:studio   # Drizzle Studio
 ## 구현 순서
 
 1. Clerk 로그인 (본인 계정만 허용)
-2. Neon/Drizzle 스키마, 마이그레이션, 시드
-3. RSS 수집 + Claude 번역·요약·분류 + 카드 UI
+2. Neon/Drizzle 스키마, 마이그레이션, 시드 (완료)
+3. RSS 수집 + 카드 UI + 페이지 나누기 (완료) → Claude 번역·요약·분류 (남음)
 4. 카테고리 CRUD + 필터 + 재분류 버튼
 5. Notion MCP 연동 + 'Notion 저장' 버튼
 6. (선택) CMS 스크래핑, Omdia 대안 조사
