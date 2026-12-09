@@ -41,12 +41,11 @@ export const articles = pgTable(
     // 원문 URL 기준으로 중복 수집을 막는다.
     url: text().notNull().unique(),
     titleOrig: text().notNull(),
-    titleKo: text().notNull(),
-    summaryKo: text().notNull(),
+    // 번역·요약·분류는 Claude 단계에서 채운다. 수집 직후에는 비어 있다(null = 미처리).
+    titleKo: text(),
+    summaryKo: text(),
     // 카테고리 삭제 시 '기타'로 옮기는 것은 앱 로직에서 처리한다.
-    categoryId: integer()
-      .notNull()
-      .references(() => categories.id, { onDelete: "restrict" }),
+    categoryId: integer().references(() => categories.id, { onDelete: "restrict" }),
     // RSS 항목에 날짜가 없을 수 있다.
     publishedAt: timestamptz(),
     // 원문 기사의 작성자. RSS 항목에 없을 수 있다.

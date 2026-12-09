@@ -15,6 +15,13 @@
       "when": 1796796850080,
       "tag": "0001_woozy_lord_hawal",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796802775824,
+      "tag": "0002_mute_nextwave",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,8 @@
 import { UserButton } from "@clerk/nextjs";
 import { Suspense } from "react";
+import { FetchNewsButton } from "@/components/fetch-news-button";
 import { CategoryBar } from "@/components/category-bar";
+import { Pagination } from "@/components/pagination";
 import { NewsCard } from "@/components/news-card";
 import { getCategories, getNews } from "@/lib/news";
 
@@ -20,6 +22,7 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <FetchNewsButton />
         <Suspense fallback={<NewsSkeleton />}>
           <NewsSection searchParams={searchParams} />
         </Suspense>
@@ -29,17 +32,19 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
 }
 
 async function NewsSection({ searchParams }: Pick<PageProps<"/dashboard">, "searchParams">) {
-  const { category } = await searchParams;
-  const raw = Array.isArray(category) ? category[0] : category;
-  const parsed = raw ? Number(raw) : NaN;
-  const selectedId = Number.isInteger(parsed) ? parsed : undefined;
+  const { category, page } = await searchParams;
+  const selectedId = toInt(category);
+  const requestedPage = toInt(page) ?? 1;
 
-  const [categories, news] = await Promise.all([getCategories(), getNews(selectedId)]);
+  const [categories, { items, page: currentPage, totalPages }] = await Promise.all([
+    getCategories(),
+    getNews(selectedId, requestedPage),
+  ]);
 
   return (
     <>
       <CategoryBar categories={categories} selectedId={selectedId} />
-      {news.length === 0 ? (
+      {items.length === 0 ? (
         <p className="py-20 text-center text-slate-500 dark:text-slate-400">
           {selectedId === undefined
             ? "아직 기사가 없습니다. 상단의 '뉴스 가져오기'를 눌러 보세요."
@@ -47,13 +52,21 @@ async function NewsSection({ searchParams }: Pick<PageProps<"/dashboard">, "sear
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {news.map((item) => (
+          {items.map((item) => (
             <NewsCard key={item.id} item={item} />
           ))}
         </div>
       )}
+      <Pagination page={currentPage} totalPages={totalPages} categoryId={selectedId} />
     </>
   );
+}
+
+// 쿼리 값(string | string[] | undefined)에서 정수만 꺼낸다.
+function toInt(value: string | string[] | undefined): number | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const n = raw ? Number(raw) : NaN;
+  return Number.isInteger(n) ? n : undefined;
 }
 
 function NewsSkeleton() {
