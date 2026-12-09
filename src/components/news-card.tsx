@@ -22,9 +22,13 @@ export function NewsCard({ item }: { item: NewsItem }) {
   return (
     <article className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between gap-2">
-        <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-950 dark:text-teal-300">
-          {item.categoryName}
-        </span>
+        {item.categoryName ? (
+          <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+            {item.categoryName}
+          </span>
+        ) : (
+          <span />
+        )}
         <span className="text-xs text-slate-500 dark:text-slate-400">{meta}</span>
       </div>
 
@@ -32,21 +36,25 @@ export function NewsCard({ item }: { item: NewsItem }) {
         {item.titleKo}
       </h2>
 
-      <p
-        className={`mt-2 break-keep text-sm leading-relaxed text-slate-600 dark:text-slate-300 ${
-          expanded ? "" : "line-clamp-3"
-        }`}
-      >
-        {item.summaryKo}
-      </p>
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        className="mt-1 self-start text-sm font-medium text-teal-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:text-teal-400"
-      >
-        {expanded ? "접기" : "더 보기"}
-      </button>
+      {item.summaryKo && (
+        <>
+          <p
+            className={`mt-2 break-keep text-sm leading-relaxed text-slate-600 dark:text-slate-300 ${
+              expanded ? "" : "line-clamp-3"
+            }`}
+          >
+            {item.summaryKo}
+          </p>
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="mt-1 self-start text-sm font-medium text-teal-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:text-teal-400"
+          >
+            {expanded ? "접기" : "더 보기"}
+          </button>
+        </>
+      )}
 
       <div className="mt-auto flex items-center justify-between pt-4">
         <a
