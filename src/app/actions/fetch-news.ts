@@ -10,6 +10,6 @@ export async function fetchNews(): Promise<IngestResult> {
   if (!userId) throw new Error("Unauthorized");
 
   const result = await ingestFeeds();
-  if (result.added > 0) revalidatePath("/dashboard");
+  if (result.added > 0 || result.translated > 0) revalidatePath("/dashboard");
   return result;
 }

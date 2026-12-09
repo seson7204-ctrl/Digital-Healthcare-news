@@ -21,7 +21,8 @@ export function FetchNewsButton() {
     });
   }
 
-  const partial = result && result.failed.length > 0;
+  const partial =
+    result && (result.failed.length > 0 || result.translateFailed > 0 || result.translateAborted);
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -41,7 +42,10 @@ export function FetchNewsButton() {
             {result.added > 0
               ? `새 기사 ${result.added}건을 가져왔습니다.`
               : "새 기사가 없습니다."}
-            {partial &&
+            {result.translated > 0 && ` 한국어 번역·분류 ${result.translated}건 완료.`}
+            {(result.translateFailed > 0 || result.translateAborted) &&
+              ` 번역에 실패한 기사는 원문으로 표시되며 다음에 다시 시도합니다.`}
+            {result.failed.length > 0 &&
               ` 실패한 소스: ${result.failed.map((f) => `${f.source}(${f.reason})`).join(", ")}`}
           </p>
         ) : null}
