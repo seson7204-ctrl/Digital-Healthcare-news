@@ -1,0 +1,120 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 프로젝트 개요
+
+해외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
+
+현재는 `create-next-app` 기본 스캐폴드 상태이고 앱 코드는 없다. 아래 구현 순서대로 단계별로 추가한다.
+
+## 기술 스택
+
+| 영역 | 선택 |
+|---|---|
+| 프레임워크 | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 |
+| 로그인 | Clerk (본인 계정만 허용) |
+| DB | Neon (PostgreSQL) + Drizzle ORM |
+| 번역·요약·분류 | Claude API (Haiku급 경량 모델 우선) |
+| Notion 저장 | Claude API MCP 커넥터 → Notion 호스티드 MCP 서버 (OAuth) |
+| 실행 | localhost 우선. 배포는 미정 |
+
+Clerk, Drizzle, Neon, Anthropic SDK, RSS 파서는 아직 설치되어 있지 않다. 해당 단계에서 설치한다.
+
+## 명령어
+
+```bash
+npm run dev      # 개발 서버 (localhost:3000)
+npm run build    # 프로덕션 빌드
+npm run lint     # ESLint (eslint 10, flat config: eslint.config.mjs)
+npx tsc --noEmit # 타입 검사
+npx next typegen # .next/types 재생성
+```
+
+테스트 러너는 아직 설정되어 있지 않다. Drizzle 도입 후 마이그레이션·시드 명령을 이 섹션에 추가한다.
+
+## Next.js 관련 주의
+
+- **이 Next.js(16.x)는 학습 데이터와 다르다.** 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 관련 가이드를 읽는다 (`AGENTS.md`도 같은 지시).
+- `next.config.ts`에서 `cacheComponents: true`, `partialPrefetching: true`가 켜져 있다. 데이터 패칭·캐싱 방식이 기존 App Router와 다르므로 서버 컴포넌트·라우트 핸들러를 쓰기 전에 문서를 확인한다.
+- Tailwind 4는 `next.config.ts`의 `turbopack.rules`에서 `@tailwindcss/turbopack` 로더로 연결된다.
+- `LayoutProps` 등 라우트 타입은 `.next/types`에서 생성되는 전역 타입이다. `.next`를 지우면 `tsc`가 실패하므로 `npx next typegen`으로 복구한다.
+- import 별칭은 `@/*` → `src/*`.
+
+## 데이터 모델 (Drizzle, 단일 사용자)
+
+- `categories(id, name, description, createdAt)` — '기타'는 시스템 기본값. `description`은 Claude의 분류 기준으로 쓰인다.
+- `sources(id, name, feedUrl, active)` — RSS 소스를 DB로 관리해 추가·비활성화 가능.
+- `articles(id, sourceId, url[유니크], titleOrig, titleKo, summaryKo, categoryId, publishedAt, fetchedAt)` — `url` 유니크가 중복 방지의 기준이다. `titleOrig`는 저장하되 화면에는 표시하지 않는다.
+- `notion_connection(accessToken[암호화], databaseId)`
+- `notion_saves(id, articleId, notionPageId, savedAt)` — 'Notion 저장' 중복 저장 방지와 '저장됨' 표시에 사용.
+
+시드: 소스 2개(아래)와 초기 카테고리 `투자·펀딩 / AI·디지털 도구 / 정책·규제 / 시장 분석 / 기타`.
+
+## 화면
+
+- 로그인 (Clerk)
+- 메인: 상단에 '뉴스 가져오기' 버튼과 카테고리 칩(전체 포함), 아래에 카드 목록 (최신 발행일 순)
+- 설정 > 카테고리 관리 (추가·수정·삭제·'재분류' 버튼)
+- 설정 > Notion 연결 (OAuth, 저장 대상 DB 1개 지정)
+
+카드 구성: 한국어 제목, 카테고리, 소스, 발행일, 요약(펼침/접힘), 원문 링크, 'Notion 저장' 버튼. 영문 원제목과 썸네일은 표시하지 않는다.
+
+## 동작 규칙
+
+**접근 제어**
+- 미로그인 상태로는 어떤 페이지·API도 접근할 수 없다. 본인 계정 외 가입은 허용하지 않는다.
+
+**뉴스 가져오기**
+- 버튼 클릭으로만 실행한다 (스케줄러 없음). 활성 소스별 RSS 최신 10건을 가져온다.
+- 원문 URL 기준 이미 저장된 기사는 건너뛴다. 새 기사에만 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받아 저장한다.
+- 한 소스가 실패해도 나머지는 계속 처리한다. 로딩 상태와 결과(새 기사 N건, 실패한 소스)를 화면에 표시한다.
+- 최대 약 20건(소스 2곳 × 10건) 규모. 배포 시 서버리스 시간 제한을 고려한다.
+
+**카테고리**
+- 기사당 카테고리 1개. Claude는 현재 등록된 카테고리 중에서만 고르고, 해당이 없으면 '기타'로 분류한다.
+- 카테고리 삭제 시 해당 기사는 '기타'로 이동한다. '기타'는 삭제할 수 없다.
+- 저장된 기사의 자동 재분류는 하지 않는다. '재분류' 버튼을 눌렀을 때만 실행한다.
+
+**Notion 저장**
+- 저장 내용: 한국어 제목, 요약, 카테고리, 원문 URL, 발행일. 성공하면 카드에 '저장됨'을 표시하고 중복 저장을 막는다.
+- Notion API 직접 호출이 아니라 Claude API MCP 커넥터 경유다.
+
+## 뉴스 소스
+
+| 소스 | 상태 | 피드 URL |
+|---|---|---|
+| Rock Health | 사용 | `https://rockhealth.com/feed/` (rockhealth.org는 403) |
+| CB Insights | 사용 | `https://www.cbinsights.com/research/feed/` (`/newsletter/feed`는 댓글 피드라 부적합) |
+| CMS | 보류 | RSS 링크 미발견. HTML 스크래핑은 추후 검토 |
+| Omdia | 보류 | 봇 접근 403, RSS 미확인 |
+
+## 보안·비용·저작권
+
+- API 키와 Notion 토큰은 환경변수·암호화 저장으로만 다루고 클라이언트에 노출하지 않는다.
+- Claude에는 RSS 요약·본문 일부만 전달하고, 카드에는 항상 원문 링크를 함께 표시한다.
+- 새 기사만 Claude로 처리한다. 모델 ID와 MCP 커넥터 사양은 구현 시점에 확인한다 (추측하지 말 것).
+
+## 구현 순서
+
+1. Clerk 로그인 (본인 계정만 허용)
+2. Neon/Drizzle 스키마, 마이그레이션, 시드
+3. RSS 수집 + Claude 번역·요약·분류 + 카드 UI
+4. 카테고리 CRUD + 필터 + 재분류 버튼
+5. Notion MCP 연동 + 'Notion 저장' 버튼
+6. (선택) CMS 스크래핑, Omdia 대안 조사
+
+## 미결 사항
+
+- **Notion MCP OAuth**: 난도가 가장 높아 마지막 단계로 진행한다. 막히면 Notion API 직접 호출로 대체할지 사용자와 다시 상의한다.
+- **Notion 데이터베이스 속성**: 기존 DB 속성을 따를지 새로 정할지 미정. 5단계 구현 전에 확정한다.
+- **배포 환경**: 미정. 배포 시 Notion OAuth 리다이렉트 URL과 서버리스 실행 시간을 다시 점검한다.
+
+## 검증 기준
+
+- 로그인 없이 접근하면 로그인 화면으로 이동하고, 본인 외 계정은 가입할 수 없다.
+- '뉴스 가져오기' 후 Rock Health, CB Insights 카드가 한국어로 표시된다.
+- 같은 버튼을 다시 눌러도 중복 카드가 생기지 않는다.
+- 카테고리 필터와 추가·수정·삭제가 동작하고, 삭제된 카테고리의 기사가 '기타'로 이동한다.
+- '재분류' 버튼으로 기존 기사의 카테고리가 갱신된다.
+- 'Notion 저장' 후 지정한 DB에 행이 생기고 카드에 '저장됨'이 표시된다.
