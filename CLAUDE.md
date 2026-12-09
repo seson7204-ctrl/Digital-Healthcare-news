@@ -8,6 +8,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 구현 완료: 1단계(Clerk 로그인), 2단계 중 DB 연결·스키마·마이그레이션. 아직 없음: 시드, RSS 수집, Claude 연동, 카테고리 관리, Notion 연동. 아래 구현 순서대로 단계별로 추가한다.
 
+## UI 가이드
+
+화면·컴포넌트를 만들거나 수정할 때는 `ui.md`를 먼저 읽고 따른다. 색상(teal 단일 강조색 + slate), 타이포, 레이아웃, 카테고리 칩·뉴스 카드·버튼·모달의 Tailwind 클래스 규칙이 정리되어 있다.
+
 ## 인증 구조
 
 - 로그인은 별도 `/sign-in` 페이지 없이 `/`의 Clerk 모달로만 처리한다 (`src/components/sign-in-gate.tsx`가 미로그인 시 모달을 연다).
