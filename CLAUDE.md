@@ -6,9 +6,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 해외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
 
-구현 완료: 1단계(Clerk 로그인), 2단계(DB 연결·스키마·마이그레이션·시드), 3단계 중 RSS 수집·'뉴스 가져오기' 버튼·카드 목록·페이지 나누기. 아직 없음: Claude 연동(번역·요약·분류), 카테고리 관리. 아래 구현 순서대로 단계별로 추가한다.
+구현 완료: 1단계(Clerk 로그인), 2단계(DB 연결·스키마·마이그레이션·시드), 3단계(RSS 수집·'뉴스 가져오기' 버튼·카드 목록·페이지 나누기·Claude 번역·요약·분류), 5단계(Notion 저장). 아직 없음: 4단계 카테고리 관리(추가·수정·삭제·재분류). 카테고리 칩 필터는 동작하고 '카테고리 추가' 버튼은 비활성 상태다.
 
-현재 수집된 기사는 번역·분류 전 상태다. `titleKo`·`categoryId`는 null이고(null = 미처리), `summaryKo`에는 RSS 원문 요약이 임시로 들어 있다. 화면은 `titleKo`가 없으면 원문 제목을 보여준다. Claude 연동 단계에서 `titleKo IS NULL`인 기사를 처리하고 `summaryKo`를 한국어 요약으로 덮어쓴다.
+수집 직후의 기사는 `titleKo`·`categoryId`가 null이고(null = 미처리) `summaryKo`에는 RSS 원문 요약이 들어 있다. 이어서 Claude가 `titleKo IS NULL`인 기사를 처리하며 `summaryKo`를 한국어 요약으로 덮어쓴다. 처리에 실패한 기사는 원문 상태로 남고(화면은 원문 제목을 보여준다) 다음 '뉴스 가져오기' 때 다시 시도한다.
 
 ## UI 가이드
 
@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 인증 구조
 
-- 로그인은 별도 `/sign-in` 페이지 없이 `/`의 Clerk 모달로만 처리한다 (`src/components/sign-in-gate.tsx`가 미로그인 시 모달을 연다).
+- 로그인은 별도 `/sign-in` 페이지 없이 `/`의 Clerk 모달로만 처리한다 (`src/components/sign-in-gate.tsx`가 미로그인 시 모달을 연다). 뉴스 목록은 `/dashboard`이며, 로그인한 상태로 `/`에 접속하면 `src/proxy.ts`가 `/dashboard`로 보낸다.
 - `src/proxy.ts`(Next 16에서 middleware를 대체)가 접근을 제어한다. 미로그인 상태에서는 `/`만 열리고, 다른 페이지는 `/`로 리다이렉트하며 `/api`·`/trpc`는 401을 반환한다. **새 라우트는 기본적으로 로그인 필요**이므로 공개 경로를 따로 추가할 일이 없다.
 - Clerk v7에서는 `<SignedIn>`/`<SignedOut>`이 제거되었다. `<Show when="signed-in" | "signed-out">`을 쓴다. 세션을 읽는 컴포넌트는 Cache Components 때문에 `<Suspense>` 안에 둔다.
 - 본인 외 가입 차단은 코드가 아니라 Clerk 대시보드(Restrictions) 설정이다.
@@ -32,7 +32,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Notion 저장 | Notion API 직접 호출 (내부 통합 토큰) |
 | 실행 | localhost 우선. 배포는 미정 |
 
-설치됨: `@clerk/nextjs`, `drizzle-orm`, `@neondatabase/serverless`, `dotenv`, `rss-parser`, `drizzle-kit`(dev), `tsx`(dev, 시드 스크립트 실행용). Anthropic SDK는 아직 설치되어 있지 않다. Claude 연동 단계에서 설치한다.
+설치됨: `@clerk/nextjs`, `drizzle-orm`, `@neondatabase/serverless`, `dotenv`, `rss-parser`, `@anthropic-ai/sdk`, `drizzle-kit`(dev), `tsx`(dev, 시드 스크립트 실행용). Notion은 SDK 없이 `fetch`로 호출한다.
 
 ## 명령어
 
@@ -50,7 +50,7 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 
 테스트 러너는 아직 설정되어 있지 않다.
 
-`.env.local` 필수 키: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL`. 환경변수 이름은 대소문자를 정확히 맞춘다 (Windows는 구분하지 않지만 배포 환경은 구분한다).
+`.env.local` 필수 키: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL`, `ANTHROPIC_API_KEY`, `NOTION_API_TOKEN`, `NOTION_DATABASE_ID`. 환경변수 이름은 대소문자를 정확히 맞춘다 (Windows는 구분하지 않지만 배포 환경은 구분한다).
 
 ## Next.js 관련 주의
 
@@ -87,8 +87,8 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 
 **뉴스 가져오기**
 - 버튼 클릭으로만 실행한다 (스케줄러 없음). 활성 소스별로 **지난 24시간 이내** RSS 항목을 최신순 최대 10건 가져온다 (발행일이 없는 항목은 포함). 구현은 `src/lib/rss/`(`fetch-feed.ts`, `ingest.ts`)와 Server Action `src/app/actions/fetch-news.ts`다.
-- 원문 URL 기준 이미 저장된 기사는 건너뛴다 (`ON CONFLICT (url) DO NOTHING`). 현재는 번역·분류 없이 원문 제목과 RSS 요약만 저장한다. Claude 연동 후에는 새 기사에만 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받아 저장한다.
-- 한 소스가 실패해도 나머지는 계속 처리한다. 로딩 상태와 결과(새 기사 N건, 실패한 소스)를 화면에 표시한다.
+- 원문 URL 기준 이미 저장된 기사는 건너뛴다 (`ON CONFLICT (url) DO NOTHING`). 원문 제목과 RSS 요약을 먼저 저장한 뒤, 미처리 기사(최신순 최대 30건, 동시 4건)에 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받는다. 구현은 `src/lib/claude/`(`client.ts`에 모델 ID, `prompt.ts`, `enrich.ts`)다.
+- 한 소스가 실패해도 나머지는 계속 처리하고, 한 기사의 번역이 실패해도 나머지는 계속 처리한다. 로딩 상태와 결과(새 기사 N건, 번역 건수, 실패한 소스)를 화면에 표시한다.
 - 최대 약 20건(소스 2곳 × 10건) 규모. 배포 시 서버리스 시간 제한을 고려한다.
 
 **카테고리**
@@ -112,16 +112,16 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 
 ## 보안·비용·저작권
 
-- API 키와 Notion 토큰은 환경변수·암호화 저장으로만 다루고 클라이언트에 노출하지 않는다.
+- API 키와 Notion 토큰은 환경변수로만 다루고 클라이언트에 노출하지 않는다.
 - Claude에는 RSS 요약·본문 일부만 전달하고, 카드에는 항상 원문 링크를 함께 표시한다.
-- 새 기사만 Claude로 처리한다. 모델 ID와 MCP 커넥터 사양은 구현 시점에 확인한다 (추측하지 말 것).
+- 미처리 기사만 Claude로 처리한다. 모델 ID와 API 사양은 변경할 때 확인한다 (추측하지 말 것).
 
 ## 구현 순서
 
 1. Clerk 로그인 (본인 계정만 허용)
 2. Neon/Drizzle 스키마, 마이그레이션, 시드 (완료)
-3. RSS 수집 + 카드 UI + 페이지 나누기 (완료) → Claude 번역·요약·분류 (남음)
-4. 카테고리 CRUD + 필터 + 재분류 버튼
+3. RSS 수집 + 카드 UI + 페이지 나누기 + Claude 번역·요약·분류 (완료)
+4. 카테고리 CRUD + 재분류 버튼 (남음, 필터는 완료)
 5. Notion API 연동 + '뉴스 저장' 버튼 (완료)
 6. (선택) CMS 스크래핑, Omdia 대안 조사
 
