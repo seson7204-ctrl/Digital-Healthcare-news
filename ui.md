@@ -63,6 +63,7 @@
 - 상단 고정: `sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80`
 - 내부: `flex h-14 items-center justify-between`
 - 좌측: 앱 이름 'Digital Healthcare news' (`text-xl font-semibold tracking-tight`)
+- 앱 이름 옆: 뉴스 총 개수 배지 '총 N개의 뉴스' (카테고리 배지와 같은 스타일, 5.3). 카테고리·검색과 무관한 전체 수이며, 모바일에서는 앱 이름 아래에 둔다.
 - 우측: '뉴스 가져오기'(주요 버튼), 설정 링크, Clerk `UserButton`
 - 모바일에서는 버튼 텍스트를 유지하고 설정 링크는 아이콘만 둔다.
 
