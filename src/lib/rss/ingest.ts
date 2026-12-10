@@ -3,14 +3,26 @@ import { db } from "@/db";
 import { articles, categories, sources } from "@/db/schema";
 import { enrichArticles } from "@/lib/claude/enrich";
 import { FeedError, fetchFeed, type FeedItem } from "./fetch-feed";
+import { filterHealthcare } from "./healthcare-filter";
+import { PUBMED_SEARCH_PREFIX } from "./pubmed";
 
-const WINDOW_MS = 24 * 60 * 60 * 1000; // 지난 24시간
+const DAY_MS = 24 * 60 * 60 * 1000;
+// 글이 드물게 올라오는 논문·NHS 피드는 지난 10일, 나머지는 지난 24시간을 수집한다.
+const LONG_WINDOW_DAYS = 10;
+const LONG_WINDOW_FEEDS = new Set([
+  "https://www.nature.com/npjdigitalmed.rss",
+  "https://www.jmir.org/feed/atom",
+  "https://www.thelancet.com/rssfeed/landig_online.xml",
+  "https://www.cochrane.org/evidence/rss",
+  "https://digital.nhs.uk/feed/tech-talk-feed.xml",
+  "https://digital.nhs.uk/feed/transformation-blog-feed.xml",
+]);
 const MAX_PER_SOURCE = 10;
-const MAX_ENRICH_PER_RUN = 30; // 한 번에 Claude로 처리할 최대 기사 수 (서버리스 시간 제한 대비)
+const MAX_ENRICH_PER_RUN = 300; // 한 번에 Claude로 처리할 최대 기사 수 (서버리스 시간 제한 대비)
 
 export type IngestResult = {
   added: number; // 새로 저장된 기사 수
-  skipped: number; // 24시간 이내였지만 이미 저장되어 건너뛴 기사 수
+  skipped: number; // 수집 기간 이내였지만 이미 저장되어 건너뛴 기사 수
   failed: { source: string; reason: string }[];
   translated: number; // 한국어 번역·요약·분류가 끝난 기사 수
   translateFailed: number; // Claude 처리에 실패해 원문 상태로 남은 기사 수 (다음 실행 때 재시도)
@@ -63,11 +75,11 @@ async function enrichPending(): Promise<{ translated: number; failed: number }> 
   return { translated, failed };
 }
 
-// 24시간 이내(발행일이 없으면 포함) 최신 순으로 최대 10건. 같은 피드 안의 URL 중복은 하나만 남긴다.
-function pickRecent(items: FeedItem[], now: number): FeedItem[] {
+// 수집 기간 이내(발행일이 없으면 포함) 최신 순으로 최대 10건. 같은 피드 안의 URL 중복은 하나만 남긴다.
+function pickRecent(items: FeedItem[], since: number): FeedItem[] {
   const unique = [...new Map(items.map((i) => [i.url, i])).values()];
   return unique
-    .filter((i) => !i.publishedAt || now - i.publishedAt.getTime() <= WINDOW_MS)
+    .filter((i) => !i.publishedAt || i.publishedAt.getTime() >= since)
     .sort((a, b) => (b.publishedAt?.getTime() ?? 0) - (a.publishedAt?.getTime() ?? 0))
     .slice(0, MAX_PER_SOURCE);
 }
@@ -78,7 +90,10 @@ export async function ingestFeeds(): Promise<IngestResult> {
 
   const settled = await Promise.allSettled(
     activeSources.map(async (source) => {
-      const picked = pickRecent(await fetchFeed(source.feedUrl), now);
+      const items = filterHealthcare(source.feedUrl, await fetchFeed(source.feedUrl));
+      const isLong =
+        LONG_WINDOW_FEEDS.has(source.feedUrl) || source.feedUrl.startsWith(PUBMED_SEARCH_PREFIX);
+      const picked = pickRecent(items, now - (isLong ? LONG_WINDOW_DAYS : 1) * DAY_MS);
       if (picked.length === 0) return { picked: 0, inserted: 0 };
       // url 유니크 제약이 중복을 막는다. 실제로 들어간 행만 RETURNING으로 돌아온다.
       const inserted = await db

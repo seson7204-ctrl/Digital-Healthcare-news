@@ -29,10 +29,10 @@
 
 ## 3. 타이포그래피
 
-- 폰트: Geist Sans (`font-sans`, 이미 `layout.tsx`에 설정). 한글은 시스템 폰트로 폴백된다.
+- 폰트: IBM Plex Sans KR 400·500·600 (`font-sans`, `layout.tsx`에서 `next/font`로 설정). 한글·영문 모두 이 글꼴이다.
 - 앱 이름: `text-xl font-semibold tracking-tight`
-- 카드 제목: `text-lg font-semibold leading-snug`
-- 본문·요약: `text-sm leading-relaxed` (줄 길이가 길어지지 않도록 카드 폭으로 제한)
+- 카드 제목: `text-lg font-semibold leading-[1.5] tracking-[-0.01em]`
+- 본문·요약: `text-sm leading-7` (줄 길이가 길어지지 않도록 카드 폭으로 제한)
 - 메타 정보: `text-xs`
 - 한글 줄바꿈: 카드 제목·요약에 `break-keep`을 사용해 단어 중간에서 끊기지 않게 한다.
 
@@ -53,7 +53,7 @@
 
 - 페이지 컨테이너: `mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8`
 - 본문 영역: `py-6 sm:py-8`, 섹션 간격 `space-y-6`
-- 카드 그리드: `grid gap-4 sm:grid-cols-2 lg:grid-cols-3`
+- 카드 그리드: `grid gap-5 sm:grid-cols-2 lg:grid-cols-3`
 - 반응형 기준: 모바일 1열 → `sm`(640px) 2열 → `lg`(1024px) 3열
 
 ## 5. 컴포넌트
@@ -63,6 +63,7 @@
 - 상단 고정: `sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80`
 - 내부: `flex h-14 items-center justify-between`
 - 좌측: 앱 이름 'Digital Healthcare news' (`text-xl font-semibold tracking-tight`)
+- 앱 이름 옆: 뉴스 총 개수 배지 '총 N개의 뉴스' (카테고리 배지와 같은 스타일, 5.3). 카테고리·검색과 무관한 전체 수이며, 모바일에서는 앱 이름 아래에 둔다.
 - 우측: '뉴스 가져오기'(주요 버튼), 설정 링크, Clerk `UserButton`
 - 모바일에서는 버튼 텍스트를 유지하고 설정 링크는 아이콘만 둔다.
 
@@ -87,18 +88,19 @@
 
 ### 5.3 뉴스 카드
 
-- 컨테이너: `flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900`
+- 컨테이너: `group flex flex-col rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900`
+- hover: 2px 떠오름(`hover:-translate-y-0.5`), teal 테두리(`hover:border-teal-300`, 다크 `teal-800`), `hover:shadow-md`, 파형 구분선이 teal로 그어짐. `motion-reduce`에서는 움직임 없이 색만 바뀐다.
 - 구성 순서 (위 → 아래):
-  1. **상단 메타**: 카테고리 배지 + 소스·발행일 + 삭제(X) 버튼 (`flex items-center gap-2`, 소스·발행일부터 `ml-auto`로 오른쪽 정렬)
-     - 카테고리 배지: `rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-950 dark:text-teal-300`
-     - 소스·발행일: `text-xs text-slate-500 dark:text-slate-400` (예: `Rock Health · 2026.12.08`)
-     - 삭제 버튼: 카드 오른쪽 상단의 36px 아이콘 버튼(`size-9`, `text-slate-400 hover:text-red-600`), `aria-label` 지정. 누르면 확인 창 없이 바로 삭제하고, 처리 중에는 카드를 `opacity-50`으로 흐리게 한다. 실패하면 하단에 오류 문구를 표시.
-  2. **한국어 제목**: `mt-3 break-keep text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100`
-  3. **요약**: `mt-2 break-keep text-sm leading-relaxed text-slate-600 dark:text-slate-300`
-     - 접힘 상태 `line-clamp-3`, 펼침 상태는 클래스 제거. '더 보기/접기' 텍스트 버튼(`mt-1 text-sm font-medium text-teal-700 hover:underline dark:text-teal-400`)에 `aria-expanded` 지정.
-  4. **하단 액션** (`mt-auto flex items-center justify-between pt-4`):
-     - 좌: '원문 보기 ↗' 링크 (`text-sm font-medium text-slate-700 hover:text-teal-700 dark:text-slate-200`, `target="_blank" rel="noopener noreferrer"`)
-     - 우: '뉴스 저장' 보조 버튼 (아래 5.4). 저장 후에는 '저장됨' 버튼(`text-emerald-600`)으로 바뀌고 비활성화. 실패하면 하단에 오류 문구를 표시.
+  1. **상단**: 카테고리 배지(왼쪽) + 삭제(X) 버튼(오른쪽)
+     - 카테고리 배지: `rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 dark:bg-teal-950 dark:text-teal-300`
+     - 삭제 버튼: 36px 아이콘 버튼(`size-9`, `text-slate-500 hover:text-red-600`), `aria-label` 지정. 누르면 확인 창 없이 바로 삭제하고, 처리 중에는 카드를 `opacity-50`으로 흐리게 한다. 실패하면 하단에 오류 문구를 표시.
+  2. **한국어 제목**: `mt-4 text-lg font-semibold leading-[1.5] break-keep wrap-anywhere text-slate-900 dark:text-slate-50`
+  3. **요약**: `mt-3 text-sm leading-7 break-keep wrap-anywhere text-slate-600 dark:text-slate-300`
+     - 접힘 상태 `line-clamp-3`, 펼침 상태는 클래스 제거. '더 보기/접기' 텍스트 버튼에 `aria-expanded` 지정.
+  4. **파형 구분선** (`mt-auto pt-4`): 생체신호 모양의 1px 선. 장식이므로 `aria-hidden`. 카드 hover 또는 카드 안 키보드 포커스 때 teal로 바뀐다.
+  5. **하단**:
+     - 좌: 소스(`text-[0.8125rem] font-semibold text-slate-800`) 아래에 발행일(`text-xs tabular-nums text-slate-500`)
+     - 우: '원문 보기 ↗' 링크(`target="_blank" rel="noopener noreferrer"`) + '뉴스 저장' 보조 버튼. 저장 후에는 '저장됨'(`text-emerald-700`)으로 바뀌고 비활성화. 실패하면 하단에 오류 문구를 표시.
 - 카드 전체를 링크로 만들지 않는다. 클릭 대상은 삭제 버튼, 요약 토글, 원문 링크, 저장 버튼 네 가지뿐이다.
 
 ### 5.4 버튼

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 개요
 
-해외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
+국내외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
 
 구현 완료: 1단계(Clerk 로그인), 2단계(DB 연결·스키마·마이그레이션·시드), 3단계(RSS 수집·'뉴스 가져오기' 버튼·카드 목록·페이지 나누기·Claude 번역·요약·분류), 5단계(Notion 저장). 아직 없음: 4단계 카테고리 관리(추가·수정·삭제·재분류). 카테고리 칩 필터는 동작하고 '카테고리 추가' 버튼은 비활성 상태다.
 
@@ -45,7 +45,7 @@ npx next typegen # .next/types 재생성
 npm run db:generate # schema.ts 변경 → drizzle/ 에 SQL 마이그레이션 생성
 npm run db:migrate  # 마이그레이션을 Neon(DATABASE_URL)에 적용
 npm run db:studio   # Drizzle Studio
-npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 여러 번 실행해도 안전)
+npm run db:seed     # 소스 25개·초기 카테고리 시드 (scripts/seed.ts, 여러 번 실행해도 안전)
 ```
 
 테스트 러너는 아직 설정되어 있지 않다.
@@ -84,11 +84,12 @@ push와 브랜치 삭제는 사용자가 요청할 때만 한다.
 - `notion_connection(id[항상 1, check 제약], accessToken[암호화된 값만], databaseId[nullable], updatedAt)` — 단일 행.
 - `notion_saves(id, articleId[유니크, cascade], notionPageId, savedAt)` — 중복 저장 방지와 '저장됨' 표시에 사용.
 
-시드(`npm run db:seed`): 소스 2개(아래)와 초기 카테고리 `투자·펀딩 / AI·디지털 도구 / 정책·규제 / 시장 분석 / 기타`.
+시드(`npm run db:seed`): 소스 25개(아래)와 초기 카테고리 `투자·펀딩 / AI·디지털 도구 / 정책·규제 / 시장 분석 / 기타`.
 
 ## 화면
 
 - 로그인 (Clerk)
+- 헤더: 앱 이름 옆에 '총 N개의 뉴스' 배지 (카테고리·검색과 무관한 `articles` 전체 수)
 - 메인: 상단에 '뉴스 가져오기' 버튼과 카테고리 칩(전체 포함), 아래에 카드 목록 (최신 발행일 순). 한 페이지에 카드 9개씩 보여주고, 목록 아래 페이지 이동(처음·이전·번호·다음·끝)을 둔다. 번호는 첫·마지막 페이지와 현재 앞뒤 2페이지만 보이고 이어지지 않는 자리는 `…`로 줄인다. 페이지는 `?page=N`(카테고리와 함께면 `?category=ID&page=N`)이다.
 - 설정 > 카테고리 관리 (추가·수정·삭제·'재분류' 버튼)
 
@@ -102,10 +103,11 @@ push와 브랜치 삭제는 사용자가 요청할 때만 한다.
 - 미로그인 상태로는 어떤 페이지·API도 접근할 수 없다. 본인 계정 외 가입은 허용하지 않는다.
 
 **뉴스 가져오기**
-- 버튼 클릭으로만 실행한다 (스케줄러 없음). 활성 소스별로 **지난 24시간 이내** RSS 항목을 최신순 최대 10건 가져온다 (발행일이 없는 항목은 포함). 구현은 `src/lib/rss/`(`fetch-feed.ts`, `ingest.ts`)와 Server Action `src/app/actions/fetch-news.ts`다.
-- 원문 URL 기준 이미 저장된 기사는 건너뛴다 (`ON CONFLICT (url) DO NOTHING`). 원문 제목과 RSS 요약을 먼저 저장한 뒤, 미처리 기사(최신순 최대 30건, 동시 4건)에 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받는다. 구현은 `src/lib/claude/`(`client.ts`에 모델 ID, `prompt.ts`, `enrich.ts`)다.
+- 버튼 클릭으로만 실행한다 (스케줄러 없음). 활성 소스별로 **지난 24시간 이내**(논문 피드·PubMed·NHS는 **10일 이내**) 항목을 최신순 최대 10건 가져온다 (발행일이 없는 항목은 포함). 구현은 `src/lib/rss/`(`fetch-feed.ts`, `ingest.ts`)와 Server Action `src/app/actions/fetch-news.ts`다.
+- 종합·IT 전반 피드(전자신문 AI, 지디넷코리아, 바이라인네트워크, 연합뉴스)는 제목·RSS 요약에 헬스케어 키워드가 있는 항목만 남긴 뒤 10건을 고른다 (`src/lib/rss/healthcare-filter.ts`. 대상은 피드 URL로 지정하므로 소스를 바꾸면 여기도 고친다).
+- 원문 URL 기준 이미 저장된 기사는 건너뛴다 (`ON CONFLICT (url) DO NOTHING`). 원문 제목과 RSS 요약을 먼저 저장한 뒤, 미처리 기사(최신순 최대 300건, 동시 4건)에 Claude를 호출해 한국어 제목·요약·카테고리를 한 번에 받는다. 구현은 `src/lib/claude/`(`client.ts`에 모델 ID, `prompt.ts`, `enrich.ts`)다.
 - 한 소스가 실패해도 나머지는 계속 처리하고, 한 기사의 번역이 실패해도 나머지는 계속 처리한다. 로딩 상태와 결과(새 기사 N건, 번역 건수, 실패한 소스)를 화면에 표시한다.
-- 최대 약 20건(소스 2곳 × 10건) 규모. 배포 시 서버리스 시간 제한을 고려한다.
+- 최대 약 250건(소스 25개 × 10건) 규모이며, Claude 처리는 한 번에 300건까지다 (300건을 넘는 미처리분은 다음 실행 때 처리). 배포 시 서버리스 시간 제한을 고려한다.
 
 **카테고리**
 - 기사당 카테고리 1개. Claude는 현재 등록된 카테고리 중에서만 고르고, 해당이 없으면 '기타'로 분류한다.
@@ -114,7 +116,7 @@ push와 브랜치 삭제는 사용자가 요청할 때만 한다.
 
 **뉴스 삭제**
 - 카드의 X 버튼을 누르면 확인 없이 `articles` 행을 지운다 (Server Action `src/app/actions/delete-news.ts`). `notion_saves` 기록은 cascade로 함께 지워지고, Notion 페이지는 남는다.
-- 삭제 기록은 남기지 않는다. 지운 기사가 아직 RSS 수집 범위(24시간 이내 또는 발행일 없음)에 있으면 다음 '뉴스 가져오기' 때 다시 들어온다.
+- 삭제 기록은 남기지 않는다. 지운 기사가 아직 RSS 수집 범위(소스별 수집 기간 이내 또는 발행일 없음)에 있으면 다음 '뉴스 가져오기' 때 다시 들어온다.
 
 **Notion 저장**
 - 저장 내용: 한국어 제목, 요약, 카테고리, 원문 URL, 발행일. 성공하면 카드에 '저장됨'을 표시하고 중복 저장을 막는다.
@@ -127,6 +129,28 @@ push와 브랜치 삭제는 사용자가 요청할 때만 한다.
 |---|---|---|
 | Rock Health | 사용 | `https://rockhealth.com/feed/` (rockhealth.org는 403) |
 | CB Insights | 사용 | `https://www.cbinsights.com/research/feed/` (`/newsletter/feed`는 댓글 피드라 부적합) |
+| 전자신문 바이오 / AI | 사용 | `http://rss.etnews.com/20042.xml`, `http://rss.etnews.com/04046.xml` |
+| 청년의사 | 사용 | `https://www.docdocdoc.co.kr/rss/allArticle.xml` |
+| 라포르시안 | 사용 | `https://www.rapportian.com/rss/allArticle.xml` |
+| 의협신문 | 사용 | `https://www.doctorsnews.co.kr/rss/allArticle.xml` |
+| 히트뉴스 | 사용 | `https://www.hitnews.co.kr/rss/allArticle.xml` |
+| 팜뉴스 | 사용 | `https://www.pharmnews.com/rss/allArticle.xml` |
+| 지디넷코리아 | 사용 | `https://feeds.feedburner.com/zdkorea` (IT 전반) |
+| 바이라인네트워크 | 사용 | `https://byline.network/feed/` (IT 전반) |
+| 연합뉴스 | 사용 | `https://www.yna.co.kr/rss/news.xml` (종합 뉴스) |
+| 메디칼트리뷴 | 사용 | `https://www.medical-tribune.co.kr/rss/allArticle.xml` |
+| 의학신문 | 사용 | `https://www.bosa.co.kr/rss/allArticle.xml` |
+| MedTech Dive | 사용 | `https://www.medtechdive.com/feeds/news/` |
+| MedCity News | 사용 | `https://medcitynews.com/feed/` |
+| Fierce Healthcare | 사용 | `https://www.fiercehealthcare.com/rss/xml` (Health Tech 섹션 피드는 비어 있어 전체 피드) |
+| News-Medical | 사용 | `https://www.news-medical.net/syndication.axd?format=atom` |
+| NHS England Digital | 사용 | `https://digital.nhs.uk/feed/tech-talk-feed.xml`, `https://digital.nhs.uk/feed/transformation-blog-feed.xml` (글이 드묾) |
+| npj Digital Medicine | 사용 | `https://www.nature.com/npjdigitalmed.rss` (논문, 날짜만 제공) |
+| JMIR | 사용 | `https://www.jmir.org/feed/atom` (논문) |
+| Lancet Digital Health | 사용 | `https://www.thelancet.com/rssfeed/landig_online.xml` (온라인 선공개 논문) |
+| Cochrane | 사용 | `https://www.cochrane.org/evidence/rss` |
+| PubMed | 사용 | RSS가 아닌 NCBI E-utilities API (`src/lib/rss/pubmed.ts`). 검색식은 `scripts/seed.ts`: digital health, mobile health, bio signal, wearable (OR). sensor는 wearable·bio·health가 함께 나올 때만 |
+| Digital Health | 보류 | `https://www.digitalhealth.net/feed/` 봇 접근 403 |
 | CMS | 보류 | RSS 링크 미발견. HTML 스크래핑은 추후 검토 |
 | Omdia | 보류 | 봇 접근 403, RSS 미확인 |
 
