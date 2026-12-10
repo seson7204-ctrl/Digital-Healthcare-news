@@ -57,7 +57,11 @@ export async function getNews(
     .leftJoin(notionSaves, eq(notionSaves.articleId, articles.id))
     .where(where)
     // id를 마지막 정렬 키로 두어 발행일이 같아도 페이지 간 순서가 흔들리지 않게 한다.
-    .orderBy(sql`${articles.publishedAt} desc nulls last`, desc(articles.fetchedAt), desc(articles.id))
+    .orderBy(
+      sql`${articles.publishedAt} desc nulls last`,
+      desc(articles.fetchedAt),
+      desc(articles.id),
+    )
     .limit(PAGE_SIZE)
     .offset((page - 1) * PAGE_SIZE);
 
@@ -73,6 +77,12 @@ function matchesKeyword(keyword: string) {
     ilike(articles.titleOrig, pattern),
     ilike(articles.summaryKo, pattern),
   );
+}
+
+// 카테고리·검색어와 무관한 수집 기사 전체 수.
+export async function getNewsCount(): Promise<number> {
+  const [{ total }] = await db.select({ total: count() }).from(articles);
+  return total;
 }
 
 export async function getCategories() {

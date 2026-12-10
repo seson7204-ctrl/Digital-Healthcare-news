@@ -1,11 +1,12 @@
 import { UserButton } from "@clerk/nextjs";
+import { io } from "next/cache";
 import { Suspense } from "react";
 import { FetchNewsButton } from "@/components/fetch-news-button";
 import { CategoryBar } from "@/components/category-bar";
 import { Pagination } from "@/components/pagination";
 import { NewsCard } from "@/components/news-card";
 import { SearchForm } from "@/components/search-form";
-import { getCategories, getNews } from "@/lib/news";
+import { getCategories, getNews, getNewsCount } from "@/lib/news";
 
 export const metadata = { title: "대시보드 · Digital Healthcare news" };
 
@@ -14,9 +15,15 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
     <>
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
         <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-            Digital Healthcare news
-          </h1>
+          {/* 좁은 화면에서는 배지를 앱 이름 아래에 둔다. */}
+          <div className="flex flex-col items-start sm:flex-row sm:items-center sm:gap-3">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              Digital Healthcare news
+            </h1>
+            <Suspense fallback={null}>
+              <NewsCountBadge />
+            </Suspense>
+          </div>
           <Suspense fallback={null}>
             <UserButton />
           </Suspense>
@@ -29,6 +36,17 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
         </Suspense>
       </main>
     </>
+  );
+}
+
+async function NewsCountBadge() {
+  await io(); // 빌드 시점의 개수가 정적 셸에 박히지 않게 요청 때 조회한다.
+  const total = await getNewsCount();
+
+  return (
+    <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+      총 {total.toLocaleString("ko-KR")}개의 뉴스
+    </span>
   );
 }
 
