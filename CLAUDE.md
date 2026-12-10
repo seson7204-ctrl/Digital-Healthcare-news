@@ -52,6 +52,20 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 
 `.env.local` 필수 키: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `DATABASE_URL`, `ANTHROPIC_API_KEY`, `NOTION_API_TOKEN`, `NOTION_DATABASE_ID`. 환경변수 이름은 대소문자를 정확히 맞춘다 (Windows는 구분하지 않지만 배포 환경은 구분한다).
 
+## 커스텀 명령어
+
+### `/news-workflow [브랜치-이름]`
+
+새 기능을 개발할 때 사용한다. 정의 파일은 `~/.claude/commands/news-workflow.md`(사용자 공통 폴더라 저장소에는 포함되지 않는다).
+
+1. 현재 상태를 확인한다. `main`이 아니면 경고하고 이동할지 묻는다. 커밋하지 않은 변경이 있으면 처리 방법을 묻는다.
+2. 전달받은 이름으로 새 브랜치를 만든다. 이름이 없으면 개발할 기능을 묻고 영어 소문자-하이픈 형식으로 제안한다.
+3. "이제 개발을 시작하세요!"라고 안내하고, 이 파일의 기술 스택과 컨벤션을 다시 알려 준다.
+4. 사용자가 `완료` 또는 `done`을 입력하면 변경 파일 목록과 커밋 메시지를 제안하고, 확인받은 뒤 커밋해 `main`에 병합한다.
+5. 병합 후 작업 내용을 요약한다.
+
+push와 브랜치 삭제는 사용자가 요청할 때만 한다.
+
 ## Next.js 관련 주의
 
 - **이 Next.js(16.x)는 학습 데이터와 다르다.** 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 관련 가이드를 읽는다 (`AGENTS.md`도 같은 지시).
