@@ -21,7 +21,7 @@ git 명령은 Bash 도구로 실행한다.
 
 ## 2. 규칙별로 판정하기
 
-- [convention.md](convention.md)를 읽는다.
+- [conventions.md](conventions.md)를 읽는다.
 - 그 안의 규칙을 하나도 빠뜨리지 말고 각각 **통과** 또는 **개선 필요**로 표시한다.
 - 추가하거나 고친 코드를 기준으로 판정한다. 해당하는 코드가 없는 규칙은 "통과(해당 없음)"로 표시한다.
 
@@ -35,4 +35,4 @@ git 명령은 Bash 도구로 실행한다.
 
 ## 참조 파일
 
-- 검토 기준: [convention.md](convention.md)
+- 검토 기준: [conventions.md](conventions.md)
