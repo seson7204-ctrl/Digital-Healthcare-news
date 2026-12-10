@@ -81,7 +81,7 @@ async function NewsSection({ searchParams }: Pick<PageProps<"/dashboard">, "sear
               : "이 카테고리에는 기사가 없습니다."}
         </p>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => (
             <NewsCard key={item.id} item={item} />
           ))}
@@ -111,9 +111,9 @@ function toKeyword(value: string | string[] | undefined): string {
 
 function NewsSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
+    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="h-48 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+        <div key={i} className="h-64 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
       ))}
     </div>
   );
