@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { saveNews } from "@/app/actions/save-news";
 import type { NewsItem } from "@/lib/news";
 
 const dateFormat = new Intl.DateTimeFormat("ko-KR", {
@@ -17,6 +18,24 @@ function formatDate(date: Date | null) {
 
 export function NewsCard({ item }: { item: NewsItem }) {
   const [expanded, setExpanded] = useState(false);
+  const [saving, startSaving] = useTransition();
+  const [justSaved, setJustSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saved = item.saved || justSaved;
+
+  function save() {
+    setSaveError(null);
+    startSaving(async () => {
+      try {
+        const result = await saveNews(item.id);
+        if (result.ok) setJustSaved(true);
+        else setSaveError(result.message);
+      } catch {
+        setSaveError("저장에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+    });
+  }
+
   const meta = [item.sourceName, formatDate(item.publishedAt)].filter(Boolean).join(" · ");
 
   return (
@@ -65,16 +84,24 @@ export function NewsCard({ item }: { item: NewsItem }) {
         >
           원문 보기 ↗
         </a>
-        {/* Notion 저장은 5단계(Notion 연동)에서 구현한다. */}
         <button
           type="button"
-          disabled
-          title="Notion 연동 후 사용할 수 있습니다"
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          onClick={save}
+          disabled={saving || saved}
+          className={`rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-slate-700 dark:bg-slate-900 ${
+            saved
+              ? "text-emerald-600 dark:text-emerald-400"
+              : "text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800"
+          }`}
         >
-          Notion 저장
+          {saved ? "저장됨" : saving ? "저장 중…" : "뉴스 저장"}
         </button>
       </div>
+      {saveError && (
+        <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
+          {saveError}
+        </p>
+      )}
     </article>
   );
 }

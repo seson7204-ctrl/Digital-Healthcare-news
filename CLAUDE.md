@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 해외 Digital Healthcare 뉴스를 RSS로 수집하고, Claude가 한국어로 번역·요약·카테고리 분류해 카드로 보여주는 **개인용 단일 사용자 웹앱**이다. 요구사항의 기준 문서는 `PRD.md`(한국어)이며, 구현 전에 읽는다.
 
-구현 완료: 1단계(Clerk 로그인), 2단계(DB 연결·스키마·마이그레이션·시드), 3단계 중 RSS 수집·'뉴스 가져오기' 버튼·카드 목록·페이지 나누기. 아직 없음: Claude 연동(번역·요약·분류), 카테고리 관리, Notion 연동. 아래 구현 순서대로 단계별로 추가한다.
+구현 완료: 1단계(Clerk 로그인), 2단계(DB 연결·스키마·마이그레이션·시드), 3단계 중 RSS 수집·'뉴스 가져오기' 버튼·카드 목록·페이지 나누기. 아직 없음: Claude 연동(번역·요약·분류), 카테고리 관리. 아래 구현 순서대로 단계별로 추가한다.
 
 현재 수집된 기사는 번역·분류 전 상태다. `titleKo`·`categoryId`는 null이고(null = 미처리), `summaryKo`에는 RSS 원문 요약이 임시로 들어 있다. 화면은 `titleKo`가 없으면 원문 제목을 보여준다. Claude 연동 단계에서 `titleKo IS NULL`인 기사를 처리하고 `summaryKo`를 한국어 요약으로 덮어쓴다.
 
@@ -29,7 +29,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | 로그인 | Clerk (본인 계정만 허용) |
 | DB | Neon (PostgreSQL) + Drizzle ORM |
 | 번역·요약·분류 | Claude API (Haiku급 경량 모델 우선) |
-| Notion 저장 | Claude API MCP 커넥터 → Notion 호스티드 MCP 서버 (OAuth) |
+| Notion 저장 | Notion API 직접 호출 (내부 통합 토큰) |
 | 실행 | localhost 우선. 배포는 미정 |
 
 설치됨: `@clerk/nextjs`, `drizzle-orm`, `@neondatabase/serverless`, `dotenv`, `rss-parser`, `drizzle-kit`(dev), `tsx`(dev, 시드 스크립트 실행용). Anthropic SDK는 아직 설치되어 있지 않다. Claude 연동 단계에서 설치한다.
@@ -77,9 +77,8 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 - 로그인 (Clerk)
 - 메인: 상단에 '뉴스 가져오기' 버튼과 카테고리 칩(전체 포함), 아래에 카드 목록 (최신 발행일 순). 한 페이지에 카드 9개씩 보여주고, 목록 아래 페이지 이동(처음·이전·번호·다음·끝)을 둔다. 번호는 첫·마지막 페이지와 현재 앞뒤 2페이지만 보이고 이어지지 않는 자리는 `…`로 줄인다. 페이지는 `?page=N`(카테고리와 함께면 `?category=ID&page=N`)이다.
 - 설정 > 카테고리 관리 (추가·수정·삭제·'재분류' 버튼)
-- 설정 > Notion 연결 (OAuth, 저장 대상 DB 1개 지정)
 
-카드 구성: 한국어 제목, 카테고리, 소스, 발행일, 요약(펼침/접힘), 원문 링크, 'Notion 저장' 버튼. 영문 원제목과 썸네일은 표시하지 않는다.
+카드 구성: 한국어 제목, 카테고리, 소스, 발행일, 요약(펼침/접힘), 원문 링크, '뉴스 저장' 버튼(저장 후 '저장됨'). 영문 원제목과 썸네일은 표시하지 않는다.
 
 ## 동작 규칙
 
@@ -99,7 +98,8 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 
 **Notion 저장**
 - 저장 내용: 한국어 제목, 요약, 카테고리, 원문 URL, 발행일. 성공하면 카드에 '저장됨'을 표시하고 중복 저장을 막는다.
-- Notion API 직접 호출이 아니라 Claude API MCP 커넥터 경유다.
+- Notion API를 직접 호출한다 (`src/lib/notion/create-page.ts`, Server Action `src/app/actions/save-news.ts`). 토큰과 대상 DB는 `NOTION_API_TOKEN`·`NOTION_DATABASE_ID` 환경변수이며, Notion에서 해당 DB에 통합을 연결해야 한다.
+- DB 속성: `제목`(title), `요약`(text), `출처`(url, 원문 URL), `카테고리`(multi_select). 발행일·소스는 속성이 없어 페이지 본문에 적는다.
 
 ## 뉴스 소스
 
@@ -122,14 +122,13 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 2. Neon/Drizzle 스키마, 마이그레이션, 시드 (완료)
 3. RSS 수집 + 카드 UI + 페이지 나누기 (완료) → Claude 번역·요약·분류 (남음)
 4. 카테고리 CRUD + 필터 + 재분류 버튼
-5. Notion MCP 연동 + 'Notion 저장' 버튼
+5. Notion API 연동 + '뉴스 저장' 버튼 (완료)
 6. (선택) CMS 스크래핑, Omdia 대안 조사
 
 ## 미결 사항
 
-- **Notion MCP OAuth**: 난도가 가장 높아 마지막 단계로 진행한다. 막히면 Notion API 직접 호출로 대체할지 사용자와 다시 상의한다.
-- **Notion 데이터베이스 속성**: 기존 DB 속성을 따를지 새로 정할지 미정. 5단계 구현 전에 확정한다.
-- **배포 환경**: 미정. 배포 시 Notion OAuth 리다이렉트 URL과 서버리스 실행 시간을 다시 점검한다.
+- **Notion 연결 화면**: 환경변수 방식으로 바꿔 설정 > Notion 연결(OAuth)은 만들지 않았다. `notion_connection` 테이블은 쓰지 않는다.
+- **배포 환경**: 미정. 배포 시 서버리스 실행 시간을 다시 점검한다.
 
 ## 검증 기준
 
@@ -138,4 +137,4 @@ npm run db:seed     # 소스 2개·초기 카테고리 시드 (scripts/seed.ts, 
 - 같은 버튼을 다시 눌러도 중복 카드가 생기지 않는다.
 - 카테고리 필터와 추가·수정·삭제가 동작하고, 삭제된 카테고리의 기사가 '기타'로 이동한다.
 - '재분류' 버튼으로 기존 기사의 카테고리가 갱신된다.
-- 'Notion 저장' 후 지정한 DB에 행이 생기고 카드에 '저장됨'이 표시된다.
+- '뉴스 저장' 후 지정한 DB에 행이 생기고 카드에 '저장됨'이 표시된다.
