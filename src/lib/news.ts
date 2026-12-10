@@ -1,6 +1,6 @@
 import { count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { articles, categories, sources } from "@/db/schema";
+import { articles, categories, notionSaves, sources } from "@/db/schema";
 
 export const PAGE_SIZE = 9;
 
@@ -13,6 +13,7 @@ export type NewsItem = {
   categoryId: number | null;
   categoryName: string | null;
   sourceName: string;
+  saved: boolean; // Notion에 저장했는지
 };
 
 export type NewsPage = {
@@ -40,10 +41,12 @@ export async function getNews(categoryId?: number, requestedPage = 1): Promise<N
       categoryId: articles.categoryId,
       categoryName: categories.name,
       sourceName: sources.name,
+      saved: sql<boolean>`${notionSaves.id} is not null`,
     })
     .from(articles)
     .leftJoin(categories, eq(articles.categoryId, categories.id))
     .innerJoin(sources, eq(articles.sourceId, sources.id))
+    .leftJoin(notionSaves, eq(notionSaves.articleId, articles.id))
     .where(where)
     // id를 마지막 정렬 키로 두어 발행일이 같아도 페이지 간 순서가 흔들리지 않게 한다.
     .orderBy(sql`${articles.publishedAt} desc nulls last`, desc(articles.fetchedAt), desc(articles.id))

@@ -90,7 +90,7 @@
      - 접힘 상태 `line-clamp-3`, 펼침 상태는 클래스 제거. '더 보기/접기' 텍스트 버튼(`mt-1 text-sm font-medium text-teal-700 hover:underline dark:text-teal-400`)에 `aria-expanded` 지정.
   4. **하단 액션** (`mt-auto flex items-center justify-between pt-4`):
      - 좌: '원문 보기 ↗' 링크 (`text-sm font-medium text-slate-700 hover:text-teal-700 dark:text-slate-200`, `target="_blank" rel="noopener noreferrer"`)
-     - 우: 'Notion 저장' 보조 버튼 (아래 5.4). 저장 후에는 '저장됨'(`text-sm text-emerald-600`)으로 바뀌고 비활성화.
+     - 우: '뉴스 저장' 보조 버튼 (아래 5.4). 저장 후에는 '저장됨' 버튼(`text-emerald-600`)으로 바뀌고 비활성화. 실패하면 하단에 오류 문구를 표시.
 - 카드 전체를 링크로 만들지 않는다. 클릭 대상은 요약 토글, 원문 링크, 저장 버튼 세 가지뿐이다.
 
 ### 5.4 버튼
