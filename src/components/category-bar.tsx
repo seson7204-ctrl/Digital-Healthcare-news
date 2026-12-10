@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { dashboardHref } from "@/lib/dashboard-href";
 
 type Props = {
   categories: { id: number; name: string }[];
   selectedId?: number;
+  keyword?: string;
 };
 
 const chip =
@@ -12,11 +14,11 @@ const idle =
 const active =
   "border-teal-600 bg-teal-600 text-white hover:bg-teal-700 dark:border-teal-500 dark:bg-teal-500";
 
-export function CategoryBar({ categories, selectedId }: Props) {
+export function CategoryBar({ categories, selectedId, keyword }: Props) {
   return (
     <nav aria-label="카테고리" className="flex flex-wrap items-center gap-2">
       <Link
-        href="/dashboard"
+        href={dashboardHref({ keyword })}
         aria-current={selectedId === undefined ? "page" : undefined}
         className={`${chip} ${selectedId === undefined ? active : idle}`}
       >
@@ -25,7 +27,7 @@ export function CategoryBar({ categories, selectedId }: Props) {
       {categories.map((c) => (
         <Link
           key={c.id}
-          href={`/dashboard?category=${c.id}`}
+          href={dashboardHref({ categoryId: c.id, keyword })}
           aria-current={selectedId === c.id ? "page" : undefined}
           className={`${chip} ${selectedId === c.id ? active : idle}`}
         >

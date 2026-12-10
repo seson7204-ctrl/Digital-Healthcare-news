@@ -1,4 +1,4 @@
-import { count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { articles, categories, notionSaves, sources } from "@/db/schema";
 
@@ -20,12 +20,20 @@ export type NewsPage = {
   items: NewsItem[];
   page: number; // 범위를 벗어난 요청은 1..totalPages로 보정된 값
   totalPages: number;
+  total: number; // 조건에 맞는 전체 기사 수
 };
 
 // 번역·분류 전 기사는 원문 제목으로 보여주고 카테고리·요약은 비어 있을 수 있다.
 // 최신 발행일 순. 발행일이 없는 기사는 뒤로 보내고 수집 시각으로 정렬한다.
-export async function getNews(categoryId?: number, requestedPage = 1): Promise<NewsPage> {
-  const where = categoryId ? eq(articles.categoryId, categoryId) : undefined;
+export async function getNews(
+  categoryId?: number,
+  requestedPage = 1,
+  keyword = "",
+): Promise<NewsPage> {
+  const where = and(
+    categoryId ? eq(articles.categoryId, categoryId) : undefined,
+    keyword ? matchesKeyword(keyword) : undefined,
+  );
 
   const [{ total }] = await db.select({ total: count() }).from(articles).where(where);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -53,7 +61,18 @@ export async function getNews(categoryId?: number, requestedPage = 1): Promise<N
     .limit(PAGE_SIZE)
     .offset((page - 1) * PAGE_SIZE);
 
-  return { items, page, totalPages };
+  return { items, page, totalPages, total };
+}
+
+// 한국어 제목·원문 제목·요약 중 하나에 검색어가 들어 있는 기사 (대소문자 무시).
+function matchesKeyword(keyword: string) {
+  // %, _, \는 LIKE의 특수문자라 글자 그대로 찾도록 이스케이프한다.
+  const pattern = `%${keyword.replace(/[\\%_]/g, "\\$&")}%`;
+  return or(
+    ilike(articles.titleKo, pattern),
+    ilike(articles.titleOrig, pattern),
+    ilike(articles.summaryKo, pattern),
+  );
 }
 
 export async function getCategories() {
