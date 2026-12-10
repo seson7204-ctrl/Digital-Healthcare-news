@@ -9,7 +9,7 @@
 - **읽기 우선**: 본문 대비를 충분히 확보하고, 줄 간격을 넉넉히 둔다. 장식은 최소화한다.
 - **여백으로 구분**: 선·그림자보다 여백과 옅은 테두리로 영역을 나눈다.
 - **한 가지 강조색**: 강조색은 teal 하나만 쓴다 (헬스케어 느낌, 과하지 않음). 나머지는 slate 계열 무채색.
-- **정보 최소화**: 카드에는 한국어 제목, 카테고리, 소스, 발행일, 요약, 원문 링크, 'Notion 저장'만 둔다. 영문 원제목과 썸네일은 표시하지 않는다.
+- **정보 최소화**: 카드에는 한국어 제목, 카테고리, 소스, 발행일, 요약, 원문 링크, 'Notion 저장', 삭제(X) 버튼만 둔다. 영문 원제목과 썸네일은 표시하지 않는다.
 - **라이트/다크 모두 지원**: `dark:` 변형을 함께 지정한다 (`globals.css`가 `prefers-color-scheme`로 전환).
 
 ## 2. 색상
@@ -89,16 +89,17 @@
 
 - 컨테이너: `flex flex-col rounded-xl border border-slate-200 bg-white p-5 transition-shadow hover:shadow-md dark:border-slate-800 dark:bg-slate-900`
 - 구성 순서 (위 → 아래):
-  1. **상단 메타**: 카테고리 배지 + 소스·발행일 (`flex items-center justify-between gap-2`)
+  1. **상단 메타**: 카테고리 배지 + 소스·발행일 + 삭제(X) 버튼 (`flex items-center gap-2`, 소스·발행일부터 `ml-auto`로 오른쪽 정렬)
      - 카테고리 배지: `rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-950 dark:text-teal-300`
      - 소스·발행일: `text-xs text-slate-500 dark:text-slate-400` (예: `Rock Health · 2026.12.08`)
+     - 삭제 버튼: 카드 오른쪽 상단의 36px 아이콘 버튼(`size-9`, `text-slate-400 hover:text-red-600`), `aria-label` 지정. 누르면 확인 창 없이 바로 삭제하고, 처리 중에는 카드를 `opacity-50`으로 흐리게 한다. 실패하면 하단에 오류 문구를 표시.
   2. **한국어 제목**: `mt-3 break-keep text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100`
   3. **요약**: `mt-2 break-keep text-sm leading-relaxed text-slate-600 dark:text-slate-300`
      - 접힘 상태 `line-clamp-3`, 펼침 상태는 클래스 제거. '더 보기/접기' 텍스트 버튼(`mt-1 text-sm font-medium text-teal-700 hover:underline dark:text-teal-400`)에 `aria-expanded` 지정.
   4. **하단 액션** (`mt-auto flex items-center justify-between pt-4`):
      - 좌: '원문 보기 ↗' 링크 (`text-sm font-medium text-slate-700 hover:text-teal-700 dark:text-slate-200`, `target="_blank" rel="noopener noreferrer"`)
      - 우: '뉴스 저장' 보조 버튼 (아래 5.4). 저장 후에는 '저장됨' 버튼(`text-emerald-600`)으로 바뀌고 비활성화. 실패하면 하단에 오류 문구를 표시.
-- 카드 전체를 링크로 만들지 않는다. 클릭 대상은 요약 토글, 원문 링크, 저장 버튼 세 가지뿐이다.
+- 카드 전체를 링크로 만들지 않는다. 클릭 대상은 삭제 버튼, 요약 토글, 원문 링크, 저장 버튼 네 가지뿐이다.
 
 ### 5.4 버튼
 
