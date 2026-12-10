@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { dashboardHref } from "@/lib/dashboard-href";
 
 type Props = {
   page: number;
   totalPages: number;
   categoryId?: number;
+  keyword?: string;
 };
 
 const base =
@@ -31,16 +33,10 @@ function pageList(page: number, total: number): (number | "gap")[] {
   return out;
 }
 
-export function Pagination({ page, totalPages, categoryId }: Props) {
+export function Pagination({ page, totalPages, categoryId, keyword }: Props) {
   if (totalPages <= 1) return null;
 
-  const href = (p: number) => {
-    const params = new URLSearchParams();
-    if (categoryId !== undefined) params.set("category", String(categoryId));
-    if (p > 1) params.set("page", String(p));
-    const qs = params.toString();
-    return qs ? `/dashboard?${qs}` : "/dashboard";
-  };
+  const href = (p: number) => dashboardHref({ categoryId, keyword, page: p });
 
   return (
     <nav aria-label="페이지" className="flex flex-wrap items-center justify-center gap-2 pt-2">

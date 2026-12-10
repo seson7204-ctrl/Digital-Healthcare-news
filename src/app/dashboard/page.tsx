@@ -4,6 +4,7 @@ import { FetchNewsButton } from "@/components/fetch-news-button";
 import { CategoryBar } from "@/components/category-bar";
 import { Pagination } from "@/components/pagination";
 import { NewsCard } from "@/components/news-card";
+import { SearchForm } from "@/components/search-form";
 import { getCategories, getNews } from "@/lib/news";
 
 export const metadata = { title: "대시보드 · Digital Healthcare news" };
@@ -32,23 +33,34 @@ export default function DashboardPage({ searchParams }: PageProps<"/dashboard">)
 }
 
 async function NewsSection({ searchParams }: Pick<PageProps<"/dashboard">, "searchParams">) {
-  const { category, page } = await searchParams;
+  const { category, page, q } = await searchParams;
   const selectedId = toInt(category);
   const requestedPage = toInt(page) ?? 1;
+  const keyword = toKeyword(q);
 
-  const [categories, { items, page: currentPage, totalPages }] = await Promise.all([
+  const [categories, { items, page: currentPage, totalPages, total }] = await Promise.all([
     getCategories(),
-    getNews(selectedId, requestedPage),
+    getNews(selectedId, requestedPage, keyword),
   ]);
 
   return (
     <>
-      <CategoryBar categories={categories} selectedId={selectedId} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <CategoryBar categories={categories} selectedId={selectedId} keyword={keyword} />
+        <SearchForm keyword={keyword} categoryId={selectedId} />
+      </div>
+      {keyword && (
+        <p role="status" className="text-sm text-slate-500 dark:text-slate-400">
+          &lsquo;{keyword}&rsquo; 검색 결과 {total}건
+        </p>
+      )}
       {items.length === 0 ? (
         <p className="py-20 text-center text-slate-500 dark:text-slate-400">
-          {selectedId === undefined
-            ? "아직 기사가 없습니다. 상단의 '뉴스 가져오기'를 눌러 보세요."
-            : "이 카테고리에는 기사가 없습니다."}
+          {keyword
+            ? "검색어에 맞는 기사가 없습니다."
+            : selectedId === undefined
+              ? "아직 기사가 없습니다. 상단의 '뉴스 가져오기'를 눌러 보세요."
+              : "이 카테고리에는 기사가 없습니다."}
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -57,7 +69,12 @@ async function NewsSection({ searchParams }: Pick<PageProps<"/dashboard">, "sear
           ))}
         </div>
       )}
-      <Pagination page={currentPage} totalPages={totalPages} categoryId={selectedId} />
+      <Pagination
+        page={currentPage}
+        totalPages={totalPages}
+        categoryId={selectedId}
+        keyword={keyword}
+      />
     </>
   );
 }
@@ -67,6 +84,11 @@ function toInt(value: string | string[] | undefined): number | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
   const n = raw ? Number(raw) : NaN;
   return Number.isInteger(n) ? n : undefined;
+}
+
+function toKeyword(value: string | string[] | undefined): string {
+  const raw = Array.isArray(value) ? value[0] : value;
+  return (raw ?? "").trim().slice(0, 100);
 }
 
 function NewsSkeleton() {
