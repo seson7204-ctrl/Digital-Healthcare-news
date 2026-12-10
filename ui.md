@@ -137,6 +137,12 @@
 - 하단: 우측 정렬 '취소'(보조) + '추가'(주요). 이름이 비었거나 중복이면 입력창 아래에 `text-xs text-red-600`으로 오류 표시.
 - Esc 키와 오버레이 클릭으로 닫힌다. 열릴 때 이름 입력창에 포커스.
 
+### 5.8 푸터
+
+- 모든 화면의 맨 아래 (`layout.tsx`에서 `site-footer.tsx` 렌더링). 고정하지 않고, 내용이 짧으면 화면 아래에 붙는다.
+- 컨테이너: `mt-auto border-t border-slate-200 dark:border-slate-800`
+- 문구: 'Copyright 2026 Digital Healthcare news수집기. Powered by Claude.' — 가운데 정렬 `text-xs text-slate-500 dark:text-slate-400`
+
 ## 6. 간격·모서리·그림자 규칙
 
 - 간격은 4의 배수 스케일만 쓴다 (`gap-2`, `gap-4`, `p-5`, `py-6` 등).
